@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: kandilli
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kandilli -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  monitor:
+    build: .
+    command: ["python", "-m", "kandilli.monitor"]
+    environment:
+      DATABASE_URL: &database-url postgresql://kandilli:${POSTGRES_PASSWORD}@db/kandilli
+      NTFY_URL: ${NTFY_URL:-}
+      ALERT_MAGNITUDE: ${ALERT_MAGNITUDE:-4.0}
+      POLL_SECONDS: ${POLL_SECONDS:-60}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: *database-url
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
